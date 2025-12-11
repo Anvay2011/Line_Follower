@@ -1,0 +1,499 @@
+#include <Arduino.h>
+#include <Adafruit_Sensor.h>
+#include <Adafruit_BNO055.h>
+#include <vector>
+#include <Preferences.h>   // NVS storage
+
+std::vector<String> myList;   // path storage
+Preferences prefs;
+
+Adafruit_BNO055 bno = Adafruit_BNO055(55, 0x28);
+
+// --- Motor pins ---
+#define lf 14
+#define lb 27
+#define rf 13
+#define rb 12
+String shortestPath = "";  
+int pathIndex = 0;
+// --- Sensors ---
+#define NUM_SENSORS 8
+int L4 = 26, L3 = 25, L2 = 33, L1 = 32;
+int R1 = 35, R2 = 34, R3 = 15, R4 = 2;
+int run = 0;
+int end = 0;
+int sensorPins[NUM_SENSORS] = {L4, L3, L2, L1, R1, R2, R3, R4};
+int sensorValues[NUM_SENSORS];
+int l4, l3, l2, l1, r1, r2, r3, r4;
+float targetYaw = 0.0;   
+// --- PID Params ---
+int speed = 255;
+int maxSpeed = speed;
+float Kp = 600.0;
+
+// --- Utils ---
+float getYaw() {
+  sensors_event_t event;
+  bno.getEvent(&event);
+  return event.orientation.x;
+}
+
+float wrapAngle(float angle) {
+  if (angle > 180) angle -= 360;
+  if (angle < -180) angle += 360;
+  return angle;
+}
+
+
+
+// === Simplification Logic ===
+String simplifyPath(String path) {
+  bool changed = true;
+  while (changed) {
+    changed = false;
+
+    if (path.indexOf("LUL") != -1) {
+      path.replace("LUL", "S");
+      changed = true;
+    }
+    else if (path.indexOf("RUR") != -1) {
+      path.replace("RUR", "S");
+      changed = true;
+    }
+    else if (path.indexOf("LUR") != -1) {
+      path.replace("LUR", "U");
+      changed = true;
+    }
+    else if (path.indexOf("RUL") != -1) {
+      path.replace("RUL", "U");
+      changed = true;
+    }
+    else if (path.indexOf("LUS") != -1) {
+      path.replace("LUS", "R");
+      changed = true;
+    }
+    else if (path.indexOf("SUL") != -1) {
+      path.replace("SUL", "R");
+      changed = true;
+    }
+    else if (path.indexOf("RUS") != -1) {
+      path.replace("RUS", "L");
+      changed = true;
+    }
+    else if (path.indexOf("SUR") != -1) {
+      path.replace("SUR", "L");
+      changed = true;
+    }
+    else if (path.indexOf("SUS") != -1) {
+      path.replace("SUS", "U");
+      changed = true;
+    }
+  }
+  return path;
+}
+
+// === NVS ===
+String readPathFromNVS() {
+  prefs.begin("storage", true);
+  String storedPath = prefs.getString("path", "");
+  prefs.end();
+  return storedPath;
+}
+
+void clearNVS() {
+  prefs.begin("storage", false);
+  prefs.clear();
+  prefs.end();
+  Serial.println("🗑️ Cleared NVS data.");
+}
+void lineFollowP() {
+  int position = 0;
+  int activeCount = 0;
+
+  for (int i = 0; i < 8; i++) {
+    sensorValues[i] = digitalRead(sensorPins[i]); // 0 = line, 1 = no line
+    if (sensorValues[i] == 0) {                   // detect line
+      position += i * 1000;   // weighted position
+      activeCount++;
+    }
+  }
+
+  if (activeCount == 0) {
+    // Lost line → crawl forward
+    analogWrite(lf, 80);
+    analogWrite(rf, 80);
+  } else {
+    int avgPos = position / activeCount;
+    int center = ((8 - 1) * 1000) / 2;  // = 3500
+    int error = avgPos - center;
+
+    int correction = (int)(Kp * error / 1000.0);
+    int leftSpeed = speed - correction;
+    int rightSpeed = speed + correction;
+
+    // Clamp
+    if (leftSpeed > maxSpeed) leftSpeed = maxSpeed;
+    if (rightSpeed > maxSpeed) rightSpeed = maxSpeed;
+    if (leftSpeed < 0) leftSpeed = 0;
+    if (rightSpeed < 0) rightSpeed = 0;
+
+    // Forward only
+    analogWrite(lb, 0); analogWrite(rb, 0);
+    analogWrite(lf, leftSpeed);
+    analogWrite(rf, rightSpeed);
+
+    Serial.print("Error: ");
+    Serial.print(error);
+    Serial.print(" | L: ");
+    Serial.print(leftSpeed);
+    Serial.print(" | R: ");
+    Serial.println(rightSpeed);
+  }
+}
+void update() {
+  r4 = !digitalRead(R4);
+  r3 = !digitalRead(R3);
+  r2 = !digitalRead(R2);
+  r1 = !digitalRead(R1);
+  l4 = !digitalRead(L4);
+  l3 = !digitalRead(L3);
+  l2 = !digitalRead(L2);
+  l1 = !digitalRead(L1);
+}
+int conv(int spd){
+  int k =160*1000;
+  int delay_time =k/spd;
+  return delay_time;
+
+}
+
+void forward(int speed, int time){
+analogWrite(lf, speed);
+    analogWrite(lb , 0);
+    analogWrite(rf, speed);
+    analogWrite(rb, 0);
+    delay(time*(conv(speed)/1000.0));
+}
+
+void stop() {
+  analogWrite(lf, 0); analogWrite(lb, 0);
+  analogWrite(rf, 0); analogWrite(rb, 0);
+}
+
+
+void left(int speed){
+while (true) {
+        update();
+        if (l3 == 0) break;
+        analogWrite(lf, 0);
+        analogWrite(lb, speed);
+        analogWrite(rf, speed);
+        analogWrite(rb, 0);
+      }
+
+      while (true) {
+        update();
+        if (r2 == 0) break;
+        analogWrite(lf, 0);
+        analogWrite(lb, speed);
+        analogWrite(rf, speed);
+        analogWrite(rb, 0);
+      }
+}
+
+void right(int speed){
+  while (true) {
+        update();
+        if (l2 == 0) break;
+        analogWrite(lf, speed);
+        analogWrite(lb , 0);
+        analogWrite(rf, 0);
+        analogWrite(rb, speed);
+      }
+}
+void driveMotors(int leftPWM, int rightPWM) {
+  // Clamp PWM values between -255 and 255
+  leftPWM = constrain(leftPWM, -255, 255);
+  rightPWM = constrain(rightPWM, -255, 255);
+
+  if (leftPWM > 0) {
+    analogWrite(lf, leftPWM);
+    analogWrite(lb, 0);
+  } else if (leftPWM < 0) {
+    analogWrite(lf, 0);
+    analogWrite(lb, -leftPWM);
+  } else {
+    analogWrite(lf, 0);
+    analogWrite(lb, 0);
+  }
+
+  if (rightPWM > 0) {
+    analogWrite(rf, rightPWM);
+    analogWrite(rb, 0);
+  } else if (rightPWM < 0) {
+    analogWrite(rf, 0);
+    analogWrite(rb, -rightPWM);
+  } else {
+    analogWrite(rf, 0);
+    analogWrite(rb, 0);
+  }
+}
+void turnLeftGyro90() {
+  float startYaw = getYaw();
+  float target = startYaw - 90;
+  if (target < 0) target += 360;
+
+  while (true) {
+    float yaw = getYaw();
+    float error = wrapAngle(target - yaw);
+    float absError = abs(error);
+
+    // Slow down as you get close to target
+    int dynamicSpeed = map(absError, 0, 45, 150, speed);
+    dynamicSpeed = constrain(dynamicSpeed, 150, speed);
+
+    // Spin left (counterclockwise)
+    driveMotors(-dynamicSpeed, dynamicSpeed);
+
+    Serial.print("Yaw: "); Serial.print(yaw);
+    Serial.print(" | Target: "); Serial.print(target);
+    Serial.print(" | Error: "); Serial.print(error);
+    Serial.print(" | Speed: "); Serial.println(dynamicSpeed);
+
+    if (absError < 3) break;
+    delay(20);
+  }
+
+  stop();
+  targetYaw = target; // update to new heading
+  Serial.println("Turn complete!");
+}
+void u_turn(int speed){
+  turnLeftGyro90();
+  while (true) {
+      update();
+      if (r1 == 0) break;
+      analogWrite(lf, 0);
+      analogWrite(lb, speed);
+      analogWrite(rf, speed);
+      analogWrite(rb, 0);
+    }
+}
+void setup() {
+  Serial.begin(115200);
+
+  // Motor pins
+  pinMode(23,OUTPUT);
+  digitalWrite(23,HIGH);
+  pinMode(lf, OUTPUT); pinMode(lb, OUTPUT);
+  pinMode(rf, OUTPUT); pinMode(rb, OUTPUT);
+
+  // Sensors
+  for (int i = 0; i < NUM_SENSORS; i++) pinMode(sensorPins[i], INPUT);
+
+  // Bluetooth
+  Serial.println("Bluetooth Ready!");
+
+  // === Check if path already exists ===
+  String storedPath = readPathFromNVS();
+  if (storedPath != "") {
+    Serial.println("📂 Found stored path in NVS.");
+    Serial.println("Waiting for Bluetooth client...");
+
+
+    Serial.println("📤 Sending shortest path...");
+    shortestPath = storedPath;
+    run = 1;
+
+
+    
+
+  }
+
+  // === If no path, do Dry Run ===
+  Serial.println("🚗 No stored path. Waiting for BT before Dry Run...");
+
+  // Init IMU after BT connected
+  if (!bno.begin()) {
+    Serial.println("BNO055 not detected. Check wiring!");
+    while (1);
+  }
+  bno.setExtCrystalUse(true);
+  delay(1000); // wait 1s for gyro
+
+  Serial.println("BNO055 ready, starting line following...");
+  digitalWrite(23,LOW);
+}
+
+void loop() {
+    String storedPath = readPathFromNVS();
+
+  // === Example: End Detection ===
+  if(run == 0 && storedPath == "" ){
+    if (end == 1){
+      stop();
+      Serial.println("🏁 End reached!");
+digitalWrite(23,HIGH);
+    // Build raw path
+    String rawPath = "";
+    for (auto &s : myList) rawPath += s;
+
+    Serial.println("Raw Path: " + rawPath);
+
+    // Simplify step-by-step
+    String shortest = simplifyPath(rawPath);
+
+    // Store shortest path in NVS
+    prefs.begin("storage", false);
+    prefs.putString("path", shortest);
+    prefs.end();
+
+    Serial.println("✅ Shortest Path stored: " + shortest);
+
+    while (1); // stop
+    }else{
+    update();
+  if (r3 == 0 && r4 == 0 && l3 == 0 && l4 == 0 && r2 == 0 && r1 == 0 && l2 == 0 && l1 == 0) {
+    forward(speed,600);
+
+    update();
+
+    if (r3 == 0 && r4 == 0 && l3 == 0 && l4 == 0 && r2 == 0 && r1 == 0 && l2 == 0 && l1 == 0) {
+      end = 1;
+      // stop here
+    } else {
+      forward(speed,400);
+    
+      float startYaw = getYaw();
+      float target = startYaw - 90;
+      if (target < 0) target += 360;
+      left(speed);
+      float end_yaw = getYaw();
+      float error = wrapAngle(end_yaw - target);
+      if (abs(error) <= 20) {
+        myList.push_back("L"); 
+      }
+    }
+    return;
+  } 
+
+  else if (r3 == 1 && r4 == 1 && l3 == 0 && l4 == 0) {
+    forward(speed,600);
+    update();
+    if (r3 == 1 && r4 == 1 && l3 == 0 && l4 == 0){
+      end = 1;
+    }
+    else{
+    forward(speed,400);
+    float startYaw = getYaw();
+    float target = startYaw - 90;
+    if (target < 0) target += 360;
+    left(speed);
+    float end_yaw = getYaw();
+    float error = wrapAngle(end_yaw - target);
+    if (abs(error) <= 20) {
+      myList.push_back("L");
+    }
+    return;}
+  }  
+
+  else if (r3 == 0 && r4 == 0 && l3 == 1 && l4 == 1) {
+    float startYaw = getYaw();
+
+    forward(speed,600);
+    update();
+    if(r3 == 0 && r4 == 0 && l3 == 1 && l4 == 1){
+      end = 1;
+    }else{
+    if (r3 == 1 && r4 == 1 && l3 == 1 && l4 == 1 && r2 == 1 && r1 == 1 && l2 == 1 && l1 == 1) {
+      forward(speed,400);
+      float target = startYaw + 80;
+      if (target < 0) target -= 360;
+      right(speed);
+      float end_yaw = getYaw();
+      float error = wrapAngle(end_yaw - target);
+      if (abs(error) <= 10) {
+        myList.push_back("R");
+      } 
+    } else {
+      float target = startYaw ;
+      if (target < 0) target -= 360;
+      float end_yaw = getYaw();
+      float error = wrapAngle(end_yaw - target);
+      if (abs(error) <= 10) {
+        myList.push_back("S");
+      } 
+      return;
+    }
+    return;
+  } }
+
+  else if (r3 == 1 && r4 == 1 && l3 == 1 && l4 == 1 && r2 == 1 && r1 == 1 && l2 == 1 && l1 == 1) {
+    forward(speed,200);
+    float startYaw = getYaw();
+    float target = startYaw - 185;
+    if (target < 0) target += 360;
+    u_turn(speed);
+    float end_yaw = getYaw();
+    float error = wrapAngle(end_yaw - target);
+    if (abs(error) <= 25) {
+      myList.push_back("U");
+    } 
+    return;
+  }
+
+  // === P CONTROLLER LINE FOLLOWING ===
+  else {
+    lineFollowP();
+  }}}
+  else if(run == 1 && storedPath != ""){
+    if (pathIndex >= shortestPath.length()) {
+    lineFollowP();
+
+    if ((l3 == 0 && l4 == 0)|| (l1 == 0 && l2 == 0 && l3 == 0 && l4 == 0 &&
+        r1 == 0 && r2 == 0 && r3 == 0 && r4 == 0)||(r3 == 0 && r4 == 0)) {
+          forward(speed, 300);    
+              update();
+          if((l3 == 0 && l4 == 0)|| (l1 == 0 && l2 == 0 && l3 == 0 && l4 == 0 &&
+        r1 == 0 && r2 == 0 && r3 == 0 && r4 == 0)||(r3 == 0 && r4 == 0)){
+          run = 0;
+      stop();
+      clearNVS();
+      Serial.println("✅ End zone reached (all sensors = 0). Stopping.");
+      digitalWrite(23,HIGH);
+      while (1);}
+      else{
+        run = 0;
+        return;
+      }
+    }
+  }
+
+  update();
+
+  // ---- Junction check (line at L3/L4/R3/R4 == 0) ----
+  if (l3 == 0 && l4 == 0 || r3 == 0 && r4 == 0) {
+    char move = shortestPath[pathIndex++];
+
+    if (move == 'L') {
+      forward(speed, 1000);
+      left(speed);
+    }
+    else if (move == 'R') {
+      forward(speed,1000);
+      right(speed);
+    }
+    else if (move == 'S') {
+      forward(speed,600); // cross junction
+    }
+    else if (move == 'U') {
+      forward(speed,900);
+      u_turn(speed);
+ // ~2x 1200
+    }
+  } else {
+    // ---- Normal P Line Following ----
+    lineFollowP();
+  }
+  }
+}
