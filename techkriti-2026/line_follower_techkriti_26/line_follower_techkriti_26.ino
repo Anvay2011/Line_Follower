@@ -2,10 +2,7 @@
 #include <Adafruit_Sensor.h>
 #include <Adafruit_BNO055.h>
 #include <vector>
-#include <Preferences.h>   // NVS storage
 
-std::vector<String> myList;   // path storage
-Preferences prefs;
 
 Adafruit_BNO055 bno = Adafruit_BNO055(55, 0x28);
 
@@ -25,15 +22,12 @@ const float wheel_circumference_cm = 13.2;
 #define lb 27
 #define rf 13
 #define rb 12
-String shortestPath = "";  
-int pathIndex = 0;
 // --- Sensors ---
 #define NUM_SENSORS 8
 int stateVar = 0;              // variable you want to set
 int lastButtonState = HIGH;  
 int L4 = 26, L3 = 25, L2 = 33, L1 = 32;
 int R1 = 35, R2 = 34, R3 = 15, R4 = 2;
-int run = 0;
 int end = 0;
 int sensorPins[NUM_SENSORS] = {L4, L3, L2, L1, R1, R2, R3, R4};
 int sensorValues[NUM_SENSORS];
@@ -70,66 +64,6 @@ float wrapAngle(float angle) {
 }
 
 
-
-// === Simplification Logic ===
-String simplifyPath(String path) {
-  bool changed = true;
-  while (changed) {
-    changed = false;
-
-    if (path.indexOf("LUL") != -1) {
-      path.replace("LUL", "S");
-      changed = true;
-    }
-    else if (path.indexOf("RUR") != -1) {
-      path.replace("RUR", "S");
-      changed = true;
-    }
-    else if (path.indexOf("LUR") != -1) {
-      path.replace("LUR", "U");
-      changed = true;
-    }
-    else if (path.indexOf("RUL") != -1) {
-      path.replace("RUL", "U");
-      changed = true;
-    }
-    else if (path.indexOf("LUS") != -1) {
-      path.replace("LUS", "R");
-      changed = true;
-    }
-    else if (path.indexOf("SUL") != -1) {
-      path.replace("SUL", "R");
-      changed = true;
-    }
-    else if (path.indexOf("RUS") != -1) {
-      path.replace("RUS", "L");
-      changed = true;
-    }
-    else if (path.indexOf("SUR") != -1) {
-      path.replace("SUR", "L");
-      changed = true;
-    }
-    else if (path.indexOf("SUS") != -1) {
-      path.replace("SUS", "U");
-      changed = true;
-    }
-  }
-  return path;
-}
-
-// === NVS ===
-String readPathFromNVS() {
-  prefs.begin("storage", true);
-  String storedPath = prefs.getString("path", "");
-  prefs.end();
-  return storedPath;
-}
-
-void clearNVS() {
-  prefs.begin("storage", false);
-  prefs.clear();
-  prefs.end();
-}
 void applyMotors(int leftPWM, int rightPWM) {
   leftPWM = constrain(leftPWM, -255, 255);
   rightPWM = constrain(rightPWM, -255, 255);
@@ -265,12 +199,6 @@ void update() {
   l3 = !digitalRead(L3);
   l2 = !digitalRead(L2);
   l1 = !digitalRead(L1);
-}
-int conv(int spd){
-  int k =160*200;
-  int delay_time =k/spd;
-  return delay_time;
-
 }
 
 // ---------- NEW forward(speed, distance_cm) using driveMotors ----------
@@ -457,6 +385,7 @@ void alignToLine(int alignSpeed = 150) {
 }
 
 #define BUTTON_PIN 4  // your button connected to GPIO14 and GND
+
 #define led 16
 void blinkLED(int times) {
   for (int i = 0; i < times; i++) {
@@ -497,53 +426,14 @@ void setup() {
   // ===============================
   //  LOAD STORED PATH FROM NVS
   // ===============================
-  shortestPath = readPathFromNVS();  // empty string if none
-  pathIndex = 0;
   end = 0;
-  myList.clear();
 
-  // ===============================
-  //  BUTTON PRESS DURATION CHECK
-  // ===============================
 
   // Wait for button press
   while (digitalRead(BUTTON_PIN) == LOW) {
     delay(5);
   }
-
-  unsigned long pressStart = millis();
-
-  // Wait while button is held
-  while (digitalRead(BUTTON_PIN) == HIGH) {
-    delay(5);
-  }
-
-  unsigned long pressDuration = millis() - pressStart;
-
-  // -------------------------------
-  //  SELECT RUN MODE
-  // -------------------------------
-  if (pressDuration > 4000) {
-    run = 2;            // > 4s → debug / calibration
-  }
-  else if (pressDuration >= 2000) {
-    clearNVS();
-    run = 1;            // 2–4s → shortest path
-  }
-  else {
-        clearNVS();
-
-    run = 0;            // < 2s → DFS explore
-  }
-
-  // ===============================
-  //  LED FEEDBACK
-  // ===============================
-  blinkLED(run + 1);    // run=0→1 blink, run=1→2, run=2→3
-
-  // ===============================
-  //   IMU INITIALIZATION
-  // ===============================
+  blinkLED(1);
   if (!bno.begin()) {
     while (1); // IMU failure
   }
@@ -554,18 +444,13 @@ void setup() {
   stateVar = 0;
 
   delay(50);
-  delay(50);
 
-  Serial.print("Run mode selected: ");
-  Serial.println(run);
 }
 
 
 
 void loop() {
-  String storedPath = readPathFromNVS();
   int buttonState = digitalRead(BUTTON_PIN);
-  if(run == 0){
 update();
 
   // =========================
@@ -576,15 +461,6 @@ update();
       stop();
       delay(100);
       digitalWrite(16, HIGH);
-
-      if (storedPath == "") {
-        String rawPath = "";
-        for (auto &s : myList) rawPath += s;
-        String shortest = simplifyPath(rawPath);
-        prefs.begin("storage", false);
-        prefs.putString("path", shortest);
-        prefs.end();
-      }
       while (1);
     }
 
@@ -620,9 +496,6 @@ bool junctionCandidate =
           float target = startYaw - 90;
           if (target < 0) target += 360;
           left(speed);
-          if (abs(wrapAngle(getYaw() - target)) < 50) {
-            myList.push_back("L");
-          }
         }
         return;
       }
@@ -640,9 +513,6 @@ bool junctionCandidate =
           float target = getYaw() - 90;
           if (target < 0) target += 360;
           left(speed);
-          if (abs(wrapAngle(getYaw() - target)) < 50) {
-            myList.push_back("L");
-          }
         }
         return;
       }
@@ -660,12 +530,9 @@ bool junctionCandidate =
           if (l1 && l2 && l3 && l4 && r1 && r2 && r3 && r4) {
             float target = getYaw() + 80;
             right(speed);
-            if (abs(wrapAngle(getYaw() - target)) < 40) {
-              myList.push_back("R");
-            }
-          } else {
-            myList.push_back("S");
-          }
+            
+          } 
+          
         }
         return;
       }
@@ -674,272 +541,14 @@ bool junctionCandidate =
       if (l1 && l2 && l3 && l4 && r1 && r2 && r3 && r4) {
         forward(speed, 2);
         u_turn(speed);
-        myList.push_back("U");
         return;
       }
     }
 
     // -------- NO JUNCTION → LINE FOLLOW --------
     lineFollowP();
-  }
+  
 
-  // =========================
-  // ===== SHORTEST PATH RUN ==
-  // ========================
-else if(run ==1){
-    // Always update sensor reads first
-  update();
-
-  // Define the initial "junction candidate" check you used at top before.
-  bool initialJunctionCandidate =
-    (r3 == 0 && r4 == 0 && l3 == 0 && l4 == 0 && r2 == 0 && r1 == 0 && l2 == 0 && l1 == 0) ||
-    (r2 == 0 && r3 == 0 && r4 == 0 && l3 == 1 && l4 == 1) ||
-    (r3 == 1 && r4 == 1 && l3 == 0 && l4 == 0 && l2 == 0)||(r3 == 1 && r4 == 1 && l3 == 1 && l4 == 1 && r2 == 1 && r1 == 1 && l2 == 1 && l1 == 1);
-
-  if (initialJunctionCandidate) {
-    // Stop, take a small forward step (1 cm), then re-check all the junction logic.
-    stop();
-    forward(speed, 1);
-    // allow sensors/IMU to stabilise, then refresh sensor state
-    delay(8);
-    update();
-
-    // === Now re-evaluate the full junction handling / end logic ===
-    if (end == 1) {
-      stop();
-      delay(100);
-      digitalWrite(16, HIGH);
-      if (storedPath == "") {
-        String rawPath = "";
-        for (auto &s : myList) rawPath += s;
-        delay(10);
-        String shortest = simplifyPath(rawPath);
-        prefs.begin("storage", false);
-        prefs.putString("path", shortest);
-        prefs.end();
-        delay(10);
-      }
-      while (1); // halt
-    } else {
-      update();
-
-      if (r3 == 0 && r4 == 0 && l3 == 0 && l4 == 0 && r2 == 0 && r1 == 0 && l2 == 0 && l1 == 0) {
-        stop();
-        forward(speed, 6);
-        stop();
-        update();
-
-        if (r3 == 0 && r4 == 0 && l3 == 0 && l4 == 0 && r2 == 0 && r1 == 0 && l2 == 0 && l1 == 0) {
-          end = 1;
-          delay(30);
-        } else {
-          float startYaw = getYaw();
-          float target = startYaw + 90;
-          if (target < 0) target -= 360;
-          right(speed);
-          float end_yaw = getYaw();
-          float error = wrapAngle(end_yaw - target);
-          if (abs(error) <= 50) {
-            myList.push_back("R");
-            delay(30);
-          }
-        }
-        return;
-      } 
-
-      else if (r2 == 0 && r3 == 0 && r4 == 0 && l3 == 1 && l4 == 1) {
-        stop();
-        forward(speed, 6);
-        stop();
-        update();
-
-        if (r2 == 0 && r3 == 0 && r4 == 0 && l3 == 1 && l4 == 1) {
-          delay(30);
-          end = 1;
-        } else {
-          float startYaw = getYaw();
-          float target = startYaw + 90;
-          if (target < 0) target -= 360;
-          right(speed);
-          float end_yaw = getYaw();
-          float error = wrapAngle(end_yaw - target);
-          if (abs(error) <= 50) {
-            delay(30);
-            myList.push_back("R");
-          }
-        }
-        return;
-      }  
-
-      else if (r3 == 1 && r4 == 1 && l3 == 0 && l4 == 0 && l2 == 0) {
-        float startYaw = getYaw();
-        delay(30);
-        stop();
-        forward(speed, 6);
-        stop();
-        update();
-
-        if (r3 == 1 && r4 == 1 && l3 == 0 && l4 == 0 && l2 == 0) {
-          end = 1;
-          delay(30);
-        } else {
-          if (r3 == 1 && r4 == 1 && l3 == 1 && l4 == 1 && r2 == 1 && r1 == 1 && l2 == 1 && l1 == 1) {
-            float target = startYaw - 90;
-            if (target < 0) target += 360;
-            left(speed);
-            float end_yaw = getYaw();
-            float error = wrapAngle(end_yaw - target);
-            if (abs(error) <= 40) {
-              delay(30);
-              myList.push_back("L");
-            } 
-          } else {
-     
-              delay(30);
-              myList.push_back("S");
-             
-            return;
-          }
-          return;
-        }
-      }
-
-      else if (r3 == 1 && r4 == 1 && l3 == 1 && l4 == 1 && r2 == 1 && r1 == 1 && l2 == 1 && l1 == 1) {
-        forward(speed, 2);
-        float startYaw = getYaw();
-        float target = startYaw - 180;
-        if (target < 0) target += 360;
-        u_turn(speed);
-        float end_yaw = getYaw();
-        float error = wrapAngle(end_yaw - target);
-        if (abs(error) <= 25) {
-          delay(30);
-          myList.push_back("U");
-        } 
-        return;
-      }
-
-      else if (
-        (l4 == 0 && l3 == 1 && l2 == 1 && l1 == 1 &&
-         r1 == 1 && r2 == 1 && r3 == 1 && r4 == 1) ||
-        (l3 == 0 && l4 == 1 && l2 == 1 && l1 == 1 &&
-         r1 == 1 && r2 == 1 && r3 == 1 && r4 == 1) ||
-        (l2 == 0 && l3 == 0 && l4 == 1 && l1 == 1 &&
-         r1 == 1 && r2 == 1 && r3 == 1 && r4 == 1) ||
-        (l4 == 0 && l3 == 1 && l2 == 0 && l1 == 1 &&
-         r1 == 1 && r2 == 1 && r3 == 1 && r4 == 1) ||
-        (l4 == 0 && l3 == 0 && l2 == 1 && l1 == 1 &&
-         r1 == 1 && r2 == 1 && r3 == 1 && r4 == 1) ||
-        (l4 == 0 && l2 == 0 && l3 == 1 && l1 == 1 &&
-         r1 == 1 && r2 == 1 && r3 == 1 && r4 == 1) ||
-        (l4 == 0 && r4 == 0 &&
-         l3 == 1 && l2 == 1 && l1 == 1 &&
-         r1 == 1 && r2 == 1 && r3 == 1) ||
-        (l3 == 0 && r3 == 0 &&
-         l4 == 1 && l2 == 1 && l1 == 1 &&
-         r1 == 1 && r2 == 1 && r4 == 1)
-      ) {
-        while (true) {
-          update();
-          if (l1 == 0) break;
-          analogWrite(lf, 0);
-          analogWrite(lb, 100);
-          analogWrite(rf, 100);
-          analogWrite(rb, 0);
-        }
-      }
-
-      else if (
-        (r4 == 0 && r3 == 1 && r2 == 1 && r1 == 1 &&
-         l1 == 1 && l2 == 1 && l3 == 1 && l4 == 1) ||
-        (r3 == 0 && r4 == 1 && r2 == 1 && r1 == 1 &&
-         l1 == 1 && l2 == 1 && l3 == 1 && l4 == 1) ||
-        (r2 == 0 && r3 == 0 && r4 == 1 && r1 == 1 &&
-         l1 == 1 && l2 == 1 && l3 == 1 && l4 == 1) ||
-        (r4 == 0 && r3 == 1 && r2 == 0 && r1 == 1 &&
-         l1 == 1 && l2 == 1 && l3 == 1 && l4 == 1) ||
-        (r4 == 0 && r3 == 0 && r2 == 1 && r1 == 1 &&
-         l1 == 1 && l2 == 1 && l3 == 1 && l4 == 1) ||
-        (r4 == 0 && r2 == 0 && r3 == 1 && r1 == 1 &&
-         l1 == 1 && l2 == 1 && l3 == 1 && l4 == 1)
-      ) {
-        while (true) {
-          update();
-          if (r1 == 0) break;
-          analogWrite(lf, 100);
-          analogWrite(lb, 0);
-          analogWrite(rf, 0);
-          analogWrite(rb, 100);
-        }
-      }
-    } // end of else (not end==1)
-
-    // After handling the junction-case we return to loop() start (or exit via returns above)
-    return;
-  } // end of if(initialJunctionCandidate)
-
-  // Not at an initial junction candidate -> normal continuous behavior
-  // Always line-follow when not doing a junction step
-  lineFollowP();
-}
-else if(run == 2){
-  if (pathIndex >= shortestPath.length()) { 
-          clearNVS(); 
-run = 0;    stop(); }
-
-
-  update();
-
-  // 🚨 Check if all sensors detect black → stop immediately
-  bool allBlack = (l1 == 1 && l2 == 1 && l3 == 1 && l4 == 1 &&
-                   r1 == 1 && r2 == 1 && r3 == 1 && r4 == 1);
-
-  if (allBlack) {
-    stop();
-    forward(speed,200);
-    u_turn(speed);
-    Serial.println("⚫ All sensors black — stopping and ending run.");
-    return;  // stop everything immediately
-  }
-
-  // 🌀 Check if current move is 'U' before junction logic
- 
-
-  // ---- Normal junction detection for L / R / S ----
-  if ((l2 == 0 && l3 == 0 && l4 == 0) || (r2 == 0 && r3 == 0 && r4 == 0)) {
-    if (pathIndex < shortestPath.length()) {
-      char move = shortestPath[pathIndex++];
-
-      if (move == 'L') {
-
-        forward(speed, 6);
-        left(speed);
-
-  delay(50);
-      }
-      else if (move == 'R') {
-
-        forward(speed, 6);
-        right(speed);
-
-  delay(50);
-      }
-      else if (move == 'U') {
-        forward(speed, 2);
-        u_turn(speed);
-      }
-      else if (move == 'S') {
-
-        forward(speed, 6);
-        stop();
-      }
-    }
-  } 
-  else {
-    lineFollowP();
-  }
-
-}
 }
 
 
