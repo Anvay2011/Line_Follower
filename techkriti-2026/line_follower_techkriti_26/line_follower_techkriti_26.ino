@@ -191,14 +191,14 @@ void lineFollowP() {
 
 
 void update() {
-  r4 = !digitalRead(R4);
-  r3 = !digitalRead(R3);
-  r2 = !digitalRead(R2);
-  r1 = !digitalRead(R1);
-  l4 = !digitalRead(L4);
-  l3 = !digitalRead(L3);
-  l2 = !digitalRead(L2);
-  l1 = !digitalRead(L1);
+  r4 = digitalRead(R4);
+  r3 = digitalRead(R3);
+  r2 = digitalRead(R2);
+  r1 = digitalRead(R1);
+  l4 = digitalRead(L4);
+  l3 = digitalRead(L3);
+  l2 = digitalRead(L2);
+  l1 = digitalRead(L1);
 }
 
 // ---------- NEW forward(speed, distance_cm) using driveMotors ----------
@@ -254,8 +254,19 @@ void turnToYaw(float targetYaw) {
     float error = wrapAngle(targetYaw - currentYaw); // -180 .. +180
     float absError = abs(error);
     update();
-    if((l1 == 0 || r1 == 0)&& absError <45){
-      break;
+    if(l4 == 0 ){
+      while (true){
+              update();
+analogWrite(lf,0);
+analogWrite(lb,200);
+analogWrite(rf,200);
+analogWrite(rb,0);
+
+        if(l1 == 0 || r1 == 0){
+          stop();
+          break;
+        }
+      }
     }
     // Stop condition
     if (absError <= 2.0) break;
@@ -280,45 +291,8 @@ void turnToYaw(float targetYaw) {
   stop();
   delay(50);
 }
-void left(int speed) {
-  float startYaw = getYaw();
-  float targetYaw = startYaw - 110.0;
-  if (targetYaw < 0) targetYaw += 360.0;
-
-  turnToYaw(targetYaw);
-}
-void right(int speed) {
-  float startYaw = getYaw();
-  float targetYaw = startYaw + 110.0;
-  if (targetYaw >= 360.0) targetYaw -= 360.0;
-
-  turnToYaw(targetYaw);
-}
-
 
 // ---- U-TURN (180° shortest spin) ----
-void u_turn(int speed) {
-  float startYaw = getYaw();
-  float targetYaw = startYaw - 170.0;
-  if (targetYaw < 0) targetYaw += 360.0;
-
-  // Force CCW rotation
-  while (true) {
-    float currentYaw = getYaw();
-    float error = wrapAngle(targetYaw - currentYaw);
-      if((l1 == 0 || l2 == 0)&& abs(error) <45){
-      break;
-    }
-    if (abs(error) <= 2.0) break;
-
-    int turnSpeed = constrain(abs(error) * 3.0, 80, 220);
-
-    driveMotors(-turnSpeed, turnSpeed);  // CCW ONLY
-    delay(10);
-  }
-
-  stop();
-}
 
 
 
@@ -382,6 +356,121 @@ void alignToLine(int alignSpeed = 150) {
       analogWrite(rb, 0);
     }
   }
+}
+void left(int speed) {
+  update();
+  if(l3 == 0){
+    while (true) {
+        update();
+
+        if (r3 == 0) {
+          stop();
+            break;
+        }
+
+         analogWrite(lf, 0);
+        analogWrite(lb, 200);
+        analogWrite(rf, 200);
+        analogWrite(rb, 0); 
+    }
+  }
+while (true) {
+        update();
+
+        if (l3 == 0 ) {
+              stop();
+
+            break;
+        }
+
+        analogWrite(lf, 0);
+        analogWrite(lb, 200);
+        analogWrite(rf, 200);
+        analogWrite(rb, 0); 
+        
+    }
+    while (true) {
+        update();
+
+        if (r1 == 0) {
+            break;
+        }
+
+         analogWrite(lf, 0);
+        analogWrite(lb, 200);
+        analogWrite(rf, 200);
+        analogWrite(rb, 0); 
+    }
+    alignToLine();
+}
+void right(int speed) {
+  update();
+  if(r3 == 0){
+     while (true) {
+        update();
+
+        if (r3 == 0 ) {
+            break;
+        }
+
+        analogWrite(lf, 200);
+        analogWrite(lb, 0);
+        analogWrite(rf, 0);
+        analogWrite(rb, 200); 
+    }
+  }
+ while (true) {
+        update();
+
+        if (r3 == 0 ) {
+            break;
+        }
+
+        analogWrite(lf, 200);
+        analogWrite(lb, 0);
+        analogWrite(rf, 0);
+        analogWrite(rb, 200); 
+    }
+    while (true) {
+        update();
+
+        if (l1 == 0 ) {
+            break;
+        }
+
+         analogWrite(lf, 200);
+        analogWrite(lb, 0);
+        analogWrite(rf, 0);
+        analogWrite(rb, 200); 
+    }
+        alignToLine();
+
+}
+
+
+void u_turn(int speed) {
+  float startYaw = getYaw();
+  float targetYaw = startYaw - 170.0;
+  if (targetYaw < 0) targetYaw += 360.0;
+
+  // Force CCW rotation
+  while (true) {
+    float currentYaw = getYaw();
+    float error = wrapAngle(targetYaw - currentYaw);
+    update();
+      if((l1 == 0 && l2 == 0)|| ((l1 == 0 || l2 ==0)&& abs(error) <45)){
+        alignToLine();
+      break;
+    }
+    if (abs(error) <= 2.0) break;
+
+    int turnSpeed = constrain(abs(error) * 3.0, 80, 220);
+
+    driveMotors(-turnSpeed, turnSpeed);  // CCW ONLY
+    delay(10);
+  }
+
+  stop();
 }
 
 #define BUTTON_PIN 4  // your button connected to GPIO14 and GND
@@ -471,15 +560,12 @@ bool junctionCandidate =
     (r3 == 1 && r4 == 1 && l3 == 0 && l4 == 0 && l2 == 0)||(r3 == 1 && r4 == 1 && l3 == 1 && l4 == 1 && r2 == 1 && r1 == 1 && l2 == 1 && l1 == 1);
 
     if (junctionCandidate) {
-      // 🔹 STEP 1: move slightly into junction
       stop();
       forward(speed, 1);
       delay(5);
       update();
 
-      // 🔹 STEP 2: NOW evaluate full junction logic
-
-      // ===== DEAD END / END NODE =====
+      // ===== T Junction =====
       if (r3 == 0 && r4 == 0 && l3 == 0 && l4 == 0 &&
           r2 == 0 && r1 == 0 && l2 == 0 && l1 == 0) {
 
@@ -530,25 +616,53 @@ bool junctionCandidate =
           if (l1 && l2 && l3 && l4 && r1 && r2 && r3 && r4) {
             float target = getYaw() + 80;
             right(speed);
-            
           } 
-          
         }
         return;
       }
 
       // ===== U TURN =====
       if (l1 && l2 && l3 && l4 && r1 && r2 && r3 && r4) {
-        forward(speed, 2);
-        u_turn(speed);
-        return;
+        forward(speed,6);
+        update();
+        if(l1 && l2 && l3 && l4 && r1 && r2 && r3 && r4){
+        u_turn(speed);}
+        else{
+          return;
+        }
       }
     }
-
-    // -------- NO JUNCTION → LINE FOLLOW --------
-    lineFollowP();
-  
-
+    update();
+if(l2 == 0){ // gentle left turn
+    analogWrite(lf, 0);
+    analogWrite(lb, 0);
+    analogWrite(rf, 200);
+    analogWrite(rb, 0);
+  }
+  else if(l3 == 0 || l4 == 0){ // sharp left turn
+    analogWrite(lf, 0);
+    analogWrite(lb, 0);
+    analogWrite(rf, 255);
+    analogWrite(rb, 0);
+  }
+  else if(r2 == 0){ // gentle right turn
+    analogWrite(lf, 200);
+    analogWrite(lb, 0);
+    analogWrite(rf, 0);
+    analogWrite(rb, 0);
+  }
+  else if(r3 == 0 || r4 == 0){ // sharp right turn
+    analogWrite(lf, 255);
+    analogWrite(lb, 0);
+    analogWrite(rf, 0);
+    analogWrite(rb, 0);
+  }
+  else{ // go straight
+    analogWrite(lf, 255);
+    analogWrite(lb, 0);
+    analogWrite(rf, 255);
+    analogWrite(rb, 0);
+  }
 }
 
 
