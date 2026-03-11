@@ -33,16 +33,24 @@ int sensorPins[NUM_SENSORS] = {L4, L3, L2, L1, R1, R2, R3, R4};
 int sensorValues[NUM_SENSORS];
 int l4, l3, l2, l1, r1, r2, r3, r4;
 float targetYaw = 0.0;   
-// --- PID Params ---
+// Weights: L4=-35  L3=-25  L2=-15  L1=-5  R1=+5  R2=+15  R3=+25  R4=+35
+const int WEIGHT[NUM_SENSORS] = {-35, -25, -15, -5, 5, 15, 25, 35};
+const float MAX_ERROR = 35.0f;   // normalisation divisor
+
+// ─────────────────────────────────────────────
+//  PD PARAMETERS  (tune via Bluetooth "C")
+// ─────────────────────────────────────────────
+float Kp        = 600.0f;
+float Kd        = 30.0f;
+float lastError = 0.0f;
+
+// ─────────────────────────────────────────────
+//  SPEED SETTINGS
+// ─────────────────────────────────────────────
+int baseSpeed = 200;
+int maxSpeed  = 230;
+int minSpeed  = 80;
 int speed = 255;
-int maxSpeed = speed;
-int baseSpeed = 255;    // cruising forward speed when straight
-int minSpeed = 150;     // minimum motor speed (avoid stalling)
-int prevLeftSpeed = 0;
-int prevRightSpeed = 0;
-const int SLEW_LIMIT = 18;
-float Kp = 50000000000.0;
-float Kp2 = 110.0;
 
 // Behavior tuning
 const int CENTER_DEADZONE = 200; // error units (0..7000) treated as "straight"
@@ -64,130 +72,37 @@ float wrapAngle(float angle) {
 }
 
 
-void applyMotors(int leftPWM, int rightPWM) {
-  leftPWM = constrain(leftPWM, -255, 255);
-  rightPWM = constrain(rightPWM, -255, 255);
+void pdLineFollow() {
+  float weightedSum = 0.0f;
+  int   activeCount = 0;
 
-  // Slew limiter (smooth transitions)
-  int dL = leftPWM - prevLeftSpeed;
-  if (dL > SLEW_LIMIT) leftPWM = prevLeftSpeed + SLEW_LIMIT;
-  else if (dL < -SLEW_LIMIT) leftPWM = prevLeftSpeed - SLEW_LIMIT;
-
-  int dR = rightPWM - prevRightSpeed;
-  if (dR > SLEW_LIMIT) rightPWM = prevRightSpeed + SLEW_LIMIT;
-  else if (dR < -SLEW_LIMIT) rightPWM = prevRightSpeed - SLEW_LIMIT;
-
-  // Drive left motor
-  if (leftPWM >= 0) {
-    analogWrite(lf, leftPWM);
-    analogWrite(lb, 0);
-  } else {
-    analogWrite(lf, 0);
-    analogWrite(lb, -leftPWM);
-  }
-
-  // Drive right motor
-  if (rightPWM >= 0) {
-    analogWrite(rf, rightPWM);
-    analogWrite(rb, 0);
-  } else {
-    analogWrite(rf, 0);
-    analogWrite(rb, -rightPWM);
-  }
-
-  prevLeftSpeed = leftPWM;
-  prevRightSpeed = rightPWM;
-}
-void lineFollowP() {
-  for (int i = 0; i < 8; i++) {
-    // invert so black line -> 1, white -> 0 (user requested that logic)
-    sensorValues[i] = !digitalRead(sensorPins[i]);
-  }
-
-  // Weighted position (indices 0..7 => weights 0..7000)
-  long numerator = 0;
-  int activeCount = 0;
-  for (int i = 0; i < 8; i++) {
-    if (sensorValues[i]) {
-      numerator += (long)i * 1000L;
+  for (int i = 0; i < NUM_SENSORS; i++) {
+    if (digitalRead(sensorPins[i]) == 0) {   // 0 = on line
+      weightedSum += WEIGHT[i];
       activeCount++;
     }
   }
 
-  // If no sensors active -> lost line
+  float error;
   if (activeCount == 0) {
-    // gentle search toward last known side (use lastKnownError sign)
-    int steer = 0;
-    if (lastKnownError > 0) steer = 80;       // steer right
-    else if (lastKnownError < 0) steer = -80; // steer left
-    else steer = 0; // unknown, go moderately forward
-
-    int leftSpeed = baseSpeed - steer;
-    int rightSpeed = baseSpeed + steer;
-
-    // keep within min/max
-    leftSpeed = constrain(leftSpeed, minSpeed, maxSpeed);
-    rightSpeed = constrain(rightSpeed, minSpeed, maxSpeed);
-
-    applyMotors(leftSpeed, rightSpeed);
-    return;
+    // Lost line — reuse last direction
+    error = lastError;
+  } else {
+    // Raw weighted average, then normalise to -1.0 … +1.0
+    error = (weightedSum / activeCount) / MAX_ERROR;
   }
 
-  int position = (int)(numerator / activeCount); // 0..7000
-  const int center = 3500;
-  int error = position - center; // negative -> line left, positive -> line right
+  float derivative = error - lastError;
+  // correction is now in the same unit as baseSpeed
+  float correction = (Kp * error + Kd * derivative) * baseSpeed;
+  lastError = error;
 
-  // Remember last known error for recovery
-  lastKnownError = error;
+  int leftSpeed  = constrain(baseSpeed + (int)correction, minSpeed, maxSpeed);
+  int rightSpeed = constrain(baseSpeed - (int)correction, minSpeed, maxSpeed);
 
-  // If error is small => treat as straight line (no correction)
-  if (abs(error) <= CENTER_DEADZONE) {
-    int leftSpeed = baseSpeed;
-    int rightSpeed = baseSpeed;
-    applyMotors(leftSpeed, rightSpeed);
-    return;
-  }
-
-  // Quick central-sensors shortcut: if only the two center sensors detect line, go straight
-  bool onlyCenter = (sensorValues[CENTER_LOW_INDEX] && sensorValues[CENTER_HIGH_INDEX]);
-  for (int i = 0; i < 8; i++) {
-    if (i != CENTER_LOW_INDEX && i != CENTER_HIGH_INDEX && sensorValues[i]) {
-      onlyCenter = false;
-      break;
-    }
-  }
-  if (onlyCenter) {
-    int leftSpeed = baseSpeed;
-    int rightSpeed = baseSpeed;
-    applyMotors(leftSpeed, rightSpeed);
-    return;
-  }
-
-  // Proportional correction (scale error so it maps well to PWM)
-  // position range center..edge ~= 3500 -> use /3500 to normalize
-  int rawCorrection = (int)(Kp * (float)error / 3500.0);
-
-  // Constrain correction so P doesn't overshoot strongly on sharp errors
-  int maxCorrection = baseSpeed - minSpeed; // prevent stopping one motor completely
-  rawCorrection = constrain(rawCorrection, -maxCorrection, maxCorrection);
-
-  // If the outer sensors are active, we can allow slightly larger corrections
-  if (sensorValues[0] || sensorValues[7]) {
-    // outermost sensor triggered -> increase correction margin slightly (still P-only)
-    rawCorrection = constrain(rawCorrection, -maxCorrection, maxCorrection);
-  }
-
-  // Compute motor speeds
-  int leftSpeed = baseSpeed - rawCorrection;
-  int rightSpeed = baseSpeed + rawCorrection;
-
-  // Ensure min and max
-  leftSpeed = constrain(leftSpeed, minSpeed, maxSpeed);
-  rightSpeed = constrain(rightSpeed, minSpeed, maxSpeed);
-
-  applyMotors(leftSpeed, rightSpeed);
+  analogWrite(lf, leftSpeed);  analogWrite(lb, 0);
+  analogWrite(rf, rightSpeed); analogWrite(rb, 0);
 }
-
 
 
 void update() {
@@ -623,7 +538,7 @@ bool junctionCandidate =
 
       // ===== U TURN =====
       if (l1 && l2 && l3 && l4 && r1 && r2 && r3 && r4) {
-        forward(speed,6);
+        forward(speed,7);
         update();
         if(l1 && l2 && l3 && l4 && r1 && r2 && r3 && r4){
         u_turn(speed);}
@@ -633,36 +548,7 @@ bool junctionCandidate =
       }
     }
     update();
-if(l2 == 0){ // gentle left turn
-    analogWrite(lf, 0);
-    analogWrite(lb, 0);
-    analogWrite(rf, 200);
-    analogWrite(rb, 0);
-  }
-  else if(l3 == 0 || l4 == 0){ // sharp left turn
-    analogWrite(lf, 0);
-    analogWrite(lb, 0);
-    analogWrite(rf, 255);
-    analogWrite(rb, 0);
-  }
-  else if(r2 == 0){ // gentle right turn
-    analogWrite(lf, 200);
-    analogWrite(lb, 0);
-    analogWrite(rf, 0);
-    analogWrite(rb, 0);
-  }
-  else if(r3 == 0 || r4 == 0){ // sharp right turn
-    analogWrite(lf, 255);
-    analogWrite(lb, 0);
-    analogWrite(rf, 0);
-    analogWrite(rb, 0);
-  }
-  else{ // go straight
-    analogWrite(lf, 255);
-    analogWrite(lb, 0);
-    analogWrite(rf, 255);
-    analogWrite(rb, 0);
-  }
+pdLineFollow();
 }
 
 
