@@ -1,0 +1,4 @@
+.env
+.env.local
+*.before_env_backup
+secrets.h
