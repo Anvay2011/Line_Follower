@@ -3,6 +3,11 @@
 #include <Adafruit_BNO055.h>
 #include <vector>
 #include <Arduino.h>
+#include <Wire.h>
+#include <U8g2lib.h>
+
+U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, /* reset=*/ U8X8_PIN_NONE);
+ 
 int tspeed=150;
 float distance;
 #define TRIG_PIN 17  // TX2
@@ -77,53 +82,6 @@ float wrapAngle(float angle) {
   return angle;
 }
 
-
-
-// === Simplification Logic ===
-String simplifyPath(String path) {
-  bool changed = true;
-  while (changed) {
-    changed = false;
-
-    if (path.indexOf("LUL") != -1) {
-      path.replace("LUL", "S");
-      changed = true;
-    }
-    else if (path.indexOf("RUR") != -1) {
-      path.replace("RUR", "S");
-      changed = true;
-    }
-    else if (path.indexOf("LUR") != -1) {
-      path.replace("LUR", "U");
-      changed = true;
-    }
-    else if (path.indexOf("RUL") != -1) {
-      path.replace("RUL", "U");
-      changed = true;
-    }
-    else if (path.indexOf("LUS") != -1) {
-      path.replace("LUS", "R");
-      changed = true;
-    }
-    else if (path.indexOf("SUL") != -1) {
-      path.replace("SUL", "R");
-      changed = true;
-    }
-    else if (path.indexOf("RUS") != -1) {
-      path.replace("RUS", "L");
-      changed = true;
-    }
-    else if (path.indexOf("SUR") != -1) {
-      path.replace("SUR", "L");
-      changed = true;
-    }
-    else if (path.indexOf("SUS") != -1) {
-      path.replace("SUS", "U");
-      changed = true;
-    }
-  }
-  return path;
-}
 
 // === NVS ===
 
@@ -487,11 +445,7 @@ forward(speed, 6);
         pdLineFollow();
         }
       }
-      else if (move == 'K') {
-        stop();
-forward(speed, 6);
-
-      }
+   
     }
   } 
 
