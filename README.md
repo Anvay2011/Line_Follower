@@ -1,0 +1,60 @@
+# Line Follower: IARC and Meshmerize robots
+
+![Both line followers on the IARC track at Techkriti '26](docs/images/track.jpg)
+
+The autonomous line-following robots I built and programmed for the **International Autonomous Robotics Challenge (IARC) at Techkriti, IIT Kanpur**, in 2025 and 2026. I later adapted them for **Meshmerize at Techfest, IIT Bombay**, a maze-solving line-follower event.
+
+| Year | Competition | Result |
+|---|---|---|
+| Mar 2025 | IARC, Techkriti '25, IIT Kanpur | Participated |
+| Oct 2025 | Meshmerize, Techfest 2025–26 Bangalore zonals, IIT Bombay | **3rd place** |
+| Dec 2025 | Meshmerize, Techfest 2025–26 nationals, IIT Bombay | Participated |
+| Mar 2026 | IARC, Techkriti '26, IIT Kanpur | **2nd place**, against undergraduate teams (team Yo_Bangalore_Bullsharks) |
+
+> Built January 2025 to March 2026. Published to GitHub in December 2026.
+
+## The robot (Techkriti '26 version)
+
+<p align="center"><img src="docs/images/topdown.jpg" width="48%" alt="Line follower from above"> <img src="docs/images/closeup.jpg" width="48%" alt="Line follower on the track"></p>
+
+```
+8 × IR + BNO055 ─► ESP32 · PD loop ─► L298N ─► drive motors
+```
+
+| Part | Use |
+|---|---|
+| ESP32 | Controller, Bluetooth tuning |
+| 8-channel IR array | Line position and node (junction) detection |
+| BNO055 IMU | Accurate turns at nodes |
+| L298N + geared DC motors with encoders | Drive |
+| SH1106 OLED, ultrasonic sensor | Status display, obstacle detection |
+
+**Control:** PD steering on the IR line position (Kp 600, Kd 30, base PWM 200 in the newest version), with the BNO055 for turns at nodes and a left-straight-right turn priority.
+
+## How it developed
+
+| Folder | Competition | What's in it |
+|---|---|---|
+| `techkriti-2025/` | IARC 2025 | First camera-based line tracking (Python/OpenCV), then an ESP32 with 7- and 8-channel IR and PID, node detection, object avoidance, Bluetooth control |
+| `techfest-meshmerize/` | Meshmerize 2025–26 | Maze solving: dry-run exploration, path shortening (`LUL → S` and similar rules), path saved in flash, playback; gyro turns; encoder and DFS experiments; a Python maze simulator (`simulator/`); a version adapted for a changed map |
+| `techkriti-2026/` | IARC 2026 | PD line follower with node logic, the final competition code, a Bluetooth tuning version, ESP32-CAM black/white detection and a XIAO ESP32-S3 TinyML classifier |
+
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/TIMELINE.md](docs/TIMELINE.md)
+
+## Run it
+
+1. Arduino IDE with the ESP32 core, Adafruit BNO055 and U8g2 libraries.
+2. Open the sketch for the version you want. The newest is `techkriti-2026/line_follower_techkriti_26/line_follower_techkriti_26.ino`.
+3. Check the pin numbers at the top of the sketch against your wiring, then upload.
+
+## Results
+
+<p align="center"><img src="docs/images/techkriti_2026_certificate.jpg" width="48%" alt="Techkriti '26 IARC certificate, 2nd place"> <img src="docs/images/techfest_certificate.jpg" width="48%" alt="Techfest Meshmerize certificate, 3rd place"></p>
+
+## Author
+
+**Anvay Varshney** ([@Anvay2011](https://github.com/Anvay2011)), team Bangalore Bullsharks (Yo_Bangalore_Bullsharks at Techkriti '26).
+
+## Licence
+
+[MIT](LICENSE) © 2025–2026 Anvay Varshney
