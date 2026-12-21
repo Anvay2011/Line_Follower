@@ -15,7 +15,6 @@ The autonomous line-following robots I built and programmed for the **Internatio
 
 ## Videos
 
-- ▶️ [Techkriti IARC run](https://youtu.be/iXV_3dAzgTQ)
 - ▶️ [Line following test](https://youtu.be/5kMX9qoRgiY)
 - ▶️ [Node detection test](https://youtu.be/qpDX5sTM9uY)
 
