@@ -13,6 +13,12 @@ The autonomous line-following robots I built and programmed for the **Internatio
 
 > Built January 2025 to March 2026. Published to GitHub in December 2026.
 
+## Videos
+
+- ▶️ [Techkriti IARC run](https://youtu.be/iXV_3dAzgTQ)
+- ▶️ [Line following test](https://youtu.be/5kMX9qoRgiY)
+- ▶️ [Node detection test](https://youtu.be/qpDX5sTM9uY)
+
 ## The robot (Techkriti '26 version)
 
 <p align="center"><img src="docs/images/topdown.jpg" width="48%" alt="Line follower from above"> <img src="docs/images/closeup.jpg" width="48%" alt="Line follower on the track"></p>
