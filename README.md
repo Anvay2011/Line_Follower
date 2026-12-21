@@ -9,7 +9,7 @@ The autonomous line-following robots I built and programmed for the **Internatio
 | Mar 2025 | IARC, Techkriti '25, IIT Kanpur | Participated |
 | Oct 2025 | Meshmerize, Techfest 2025–26 Bangalore zonals, IIT Bombay | **3rd place** |
 | Dec 2025 | Meshmerize, Techfest 2025–26 nationals, IIT Bombay | Participated |
-| Mar 2026 | IARC, Techkriti '26, IIT Kanpur | **2nd place**, against undergraduate teams (team Yo_Bangalore_Bullsharks) |
+| Mar 2026 | IARC, Techkriti '26, IIT Kanpur | **2nd place** (₹15,000 prize), against undergraduate teams (team Yo_Bangalore_Bullsharks) |
 
 > Built January 2025 to March 2026. Published to GitHub in December 2026.
 
