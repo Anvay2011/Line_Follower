@@ -32,7 +32,7 @@ The autonomous line-following robots I built and programmed for the **Internatio
 | ESP32 | Controller, Bluetooth tuning |
 | 8-channel IR array | Line position and node (junction) detection |
 | BNO055 IMU | Accurate turns at nodes |
-| L298N + geared DC motors with encoders | Drive |
+| L298N + 300 RPM geared DC motors with encoders | Drive |
 | SH1106 OLED, ultrasonic sensor | Status display, obstacle detection |
 
 **Control:** PD steering on the IR line position (Kp 600, Kd 30, base PWM 200 in the newest version), with the BNO055 for turns at nodes and a left-straight-right turn priority.
