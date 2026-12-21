@@ -15,8 +15,9 @@ The autonomous line-following robots I built and programmed for the **Internatio
 
 ## Videos
 
-- ▶️ [Line following test](https://youtu.be/5kMX9qoRgiY)
-- ▶️ [Node detection test](https://youtu.be/qpDX5sTM9uY)
+- ▶️ [Techkriti competition run, version 2 robot](https://youtube.com/shorts/4KTlrQgmd2M)
+- ▶️ [Line following test, version 1 robot](https://youtu.be/5kMX9qoRgiY)
+- ▶️ [Node detection test, version 1 robot](https://youtu.be/qpDX5sTM9uY)
 
 ## The robot (Techkriti '26 version)
 
