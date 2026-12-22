@@ -51,10 +51,11 @@ The autonomous line-following robots I built and programmed for the **Internatio
 
 | Competition | Code |
 |---|---|
+| IARC, Techkriti '25 | [`techkriti-2025/final_lf/`](techkriti-2025/final_lf/final_lf.ino) |
 | IARC, Techkriti '26 | [`techkriti-2026/final_Code/`](techkriti-2026/final_Code/final_Code.ino) |
 | Meshmerize zonals, Techfest 2025–26 | [`techfest-meshmerize/final/final_final_competition/`](techfest-meshmerize/final/final_final_competition/final_final_competition.ino) |
 
-I didn't record which exact file ran at IARC 2025 or at the Meshmerize nationals. The folder names are the ones I used while working, so several start with "final". The code is kept as it was at the time.
+`final_lf` was last saved on 14 May 2025, after the March event, so it may differ slightly from the version that ran. I didn't record which file ran at the Meshmerize nationals. The folder names are the ones I used while working, so several start with "final". The code is kept as it was at the time.
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/TIMELINE.md](docs/TIMELINE.md)
 
