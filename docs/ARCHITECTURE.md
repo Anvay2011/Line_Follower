@@ -8,8 +8,8 @@
                     └─► node (junction) detected ─► BNO055 turn, left-straight-right priority
 ```
 
-- PD on the IR position error, Kp 600, Kd 30, base PWM 200, max 230 (`line_follower_techkriti_26`).
-- The competition build (`final_Code`) adds encoders, an SH1106 OLED status display and an ultrasonic obstacle sensor.
+- **Competition build (`final_Code`):** PD on the four inner sensors, Kp 350.4, Kd 120, base PWM 200. If one of the two outer sensors on a side sees the line, the robot does a hard turn instead. It also has encoders, an SH1106 OLED status display and an ultrasonic obstacle sensor.
+- **Earlier build (`line_follower_techkriti_26`):** Kp 600, Kd 30, with the correction also multiplied by the base speed. That makes it hit the limit (PWM 80 to 230) for almost any error, so it steers hard left, hard right or straight rather than smoothly. The competition build fixed this.
 
 # Meshmerize robot
 
