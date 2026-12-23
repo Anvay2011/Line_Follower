@@ -35,17 +35,36 @@ The autonomous line-following robots I built and programmed for the **Internatio
 | 8-channel IR array | Line position and node (junction) detection |
 | BNO055 IMU | Accurate turns at nodes |
 | L298N + 300 RPM geared DC motors with encoders | Drive |
-| SH1106 OLED, ultrasonic sensor | Status display, obstacle detection |
+| SH1106 OLED, ultrasonic sensor | Fitted, but the competition code does not use them |
 
-**Control:** PD steering on the IR line position (Kp 350.4, Kd 120, base PWM 200 in the competition code), a hard turn when one of the two outer sensors on a side sees the line, and the BNO055 for turns at nodes with a left-straight-right priority.
+**Control:** PD steering on the IR line position (Kp 350.4, Kd 120, base PWM 200 in the competition code), a hard turn when one of the two outer sensors on a side sees the line, and the BNO055 for turns at nodes.
+
+**Route:** the competition code follows a fixed list of moves, `LRTRLKRLR`, written into the sketch. At each node it takes the next letter: `L` and `R` turn, and `T` and `S` go straight on until the next right or left branch. It does not explore the track by itself. The Meshmerize code does that, with a left-straight-right priority.
+
+### Pins (`final_Code`)
+
+| Signal | ESP32 GPIO |
+|---|---|
+| IR sensors L4, L3, L2, L1 | 26, 25, 33, 32 |
+| IR sensors R1, R2, R3, R4 | 35, 34, 15, 2 |
+| Left motor forward / back (L298N) | 14 / 27 |
+| Right motor forward / back (L298N) | 13 / 12 |
+| Left encoder A / B | 19 / 23 |
+| Right encoder A / B | 5 / 18 |
+| Start button (active high) | 4 |
+| LED | 16 |
+| BNO055 (I²C) | 21 SDA / 22 SCL (ESP32 defaults) |
+| Ultrasonic trigger / echo (not used) | 17 / 39 |
 
 ## How it developed
+
+Each event folder has the competition sketch at the top. Every other sketch from that time, mostly experiments and near-copies, is in its `archive/` folder.
 
 | Folder | Competition | What's in it |
 |---|---|---|
 | `techkriti-2025/` | IARC 2025 | First camera-based line tracking (Python/OpenCV), then an ESP32 with 7- and 8-channel IR and PID, node detection, object avoidance, Bluetooth control |
-| `techfest-meshmerize/` | Meshmerize 2025–26 | Maze solving: dry-run exploration, path shortening (`LUL → S` and similar rules), path saved in flash, playback; gyro turns; encoder and DFS experiments; a Python maze simulator (`simulator/`); a version adapted for a changed map |
-| `techkriti-2026/` | IARC 2026 | PD line follower with node logic, the final competition code, a Bluetooth tuning version, ESP32-CAM black/white detection and a XIAO ESP32-S3 TinyML classifier |
+| `techfest-meshmerize/` | Meshmerize 2025–26 | Maze solving: dry-run exploration, path shortening (`LUL → S` and similar rules), path saved in flash, playback; gyro turns; encoder and DFS experiments; a Python maze simulator (`simulator/`, run `python3 meshmerize_simulator.py`); a version adapted for a changed map |
+| `techkriti-2026/` | IARC 2026 | PD line follower, the final competition code with a fixed route, a Bluetooth tuning version, ESP32-CAM black/white detection and a XIAO ESP32-S3 TinyML classifier |
 
 ### Which code ran where
 
@@ -53,9 +72,9 @@ The autonomous line-following robots I built and programmed for the **Internatio
 |---|---|
 | IARC, Techkriti '25 | [`techkriti-2025/final_lf/`](techkriti-2025/final_lf/final_lf.ino) |
 | IARC, Techkriti '26 | [`techkriti-2026/final_Code/`](techkriti-2026/final_Code/final_Code.ino) |
-| Meshmerize zonals, Techfest 2025–26 | [`techfest-meshmerize/final/final_final_competition/`](techfest-meshmerize/final/final_final_competition/final_final_competition.ino) |
+| Meshmerize zonals, Techfest 2025–26 | [`techfest-meshmerize/final_final_competition/`](techfest-meshmerize/final_final_competition/final_final_competition.ino) |
 
-`final_lf` was last saved on 14 May 2025, after the March event, so it may differ slightly from the version that ran. I didn't record which file ran at the Meshmerize nationals. The folder names are the ones I used while working, so several start with "final". The code is kept as it was at the time.
+`final_lf` was last saved on 14 May 2025, after the March event, so it may differ slightly from the version that ran. I didn't record which file ran at the Meshmerize nationals. The folder names are the ones I used while working, so several start with "final". The code is kept as it was at the time, and its known quirks are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#known-quirks).
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/TIMELINE.md](docs/TIMELINE.md)
 
@@ -64,6 +83,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/TIMELINE.md](docs
 1. Arduino IDE with the ESP32 core, Adafruit BNO055 and U8g2 libraries.
 2. Open the sketch for the version you want. The Techkriti '26 competition code is `techkriti-2026/final_Code/final_Code.ino`.
 3. Check the pin numbers at the top of the sketch against your wiring, then upload.
+4. For the Python scripts (simulator and camera tests): `pip install -r requirements.txt`.
 
 ## Results
 
